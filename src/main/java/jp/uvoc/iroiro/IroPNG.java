@@ -392,6 +392,29 @@ public final class IroPNG {
         return null; // fail
     }
 
+    /**
+     * Whether ImageIO's reader can copy the rows of this PNG whole: 8 bit RGB or RGBA, not
+     * interlaced, and no tRNS color key, which it applies a pixel at a time.
+     */
+    static boolean wholeRows(final byte[] png) {
+
+        if (png.length < 33 || (png[0] & 0xFF) != 0x89 || png[1] != 'P' || png[2] != 'N' || png[3] != 'G') return false;
+        if (png[12] != 'I' || png[13] != 'H' || png[14] != 'D' || png[15] != 'R') return false;
+        if (png[24] != 8 || (png[25] != 2 && png[25] != 6) || png[28] != 0) return false;
+
+        for (int i = 33; i + 12 <= png.length; ) {
+            if (isIDAT(png, i)) return true;
+            if (png[i + 4] == 't' && png[i + 5] == 'R' && png[i + 6] == 'N' && png[i + 7] == 'S') return false;
+
+            final int len = (png[i] & 0xFF) << 24 | (png[i + 1] & 0xFF) << 16 | (png[i + 2] & 0xFF) << 8 | png[i + 3] & 0xFF;
+            if (len < 0 || png.length - i - 12 < len) return false;
+
+            i += 12 + len;
+        }
+
+        return false;
+    }
+
     private static boolean isIDAT(final byte[] png, final int i) {
         return png[i + 4] == 'I' && png[i + 5] == 'D' && png[i + 6] == 'A' && png[i + 7] == 'T';
     }

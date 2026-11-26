@@ -172,6 +172,42 @@ public class IroResizeTest {
         assertThat(IroMisc.pixels(IroResize.resize(bytes, 501, 377, true))).isEqualTo(IroMisc.pixels(IroResize.resize(bytes, 501, 377, false)));
     }
 
+    /**
+     * An 8 bit truecolor PNG at a step of 2 has its columns skipped after the decode rather than
+     * in it. That must land on the very pixels the decoder would have picked, odd sizes included.
+     */
+    @ParameterizedTest
+    @CsvSource({ "5, 2003, 1507", "6, 2003, 1507", "6, 2002, 1506", "6, 1601, 9" })
+    public void skippingColumnsAfterTheDecodeMatchesTheDecoder(final int type, final int sw, final int sh) throws IOException {
+
+        final var src = new BufferedImage(sw, sh, type);
+        final var g = src.createGraphics();
+        g.drawImage(photo(sw, sh), 0, 0, null);
+        g.dispose();
+        if (src.getColorModel().hasAlpha()) for (int y = 0; y < sh; y++)
+            for (int x = 0; x < sw; x++)
+                src.setRGB(x, y, ((x * 7 + y) & 255) << 24 | src.getRGB(x, y) & 0xFFFFFF);
+
+        final var bytes = encode(src, "png");
+        assertThat(IroPNG.wholeRows(bytes)).isTrue();
+
+        // a fifth of the source leaves a step of 2
+        final int dw = sw / 5;
+        final int dh = sh / 5;
+
+        final BufferedImage decoded;
+        try (var in = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+            final var reader = ImageIO.getImageReaders(in).next();
+            reader.setInput(in);
+            final var param = reader.getDefaultReadParam();
+            param.setSourceSubsampling(2, 2, 0, 0);
+            decoded = reader.read(0, param);
+            reader.dispose();
+        }
+
+        assertThat(IroMisc.pixels(IroResize.resize(bytes, dw, dh))).isEqualTo(IroMisc.pixels(IroResize.resize(decoded, dw, dh)));
+    }
+
     @ParameterizedTest
     @CsvSource({ "png", "jpeg" })
     public void resizingFromBytesGivesTheSameSizeAsFromAnImage(final String format) throws IOException {

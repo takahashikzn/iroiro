@@ -63,12 +63,17 @@ public final class IroResize {
 
     /** Disable parallel work when the caller needs the entire resampling on its own thread. */
     public static BufferedImage resize(final BufferedImage src, final int dw, final int dh, final boolean parallel) {
+        return resize(src, 1, dw, dh, parallel);
+    }
 
-        final int sw = src.getWidth();
+    /** Reads only every {@code cols}-th column of {@code src}, as if it were that many times narrower. */
+    private static BufferedImage resize(final BufferedImage src, final int cols, final int dw, final int dh, final boolean parallel) {
+
+        final int sw = (src.getWidth() + cols - 1) / cols;
         final int sh = src.getHeight();
 
         if (dw <= 0 || dh <= 0) throw new IllegalArgumentException("bad target: %dx%d".formatted(dw, dh));
-        if (sw == dw && sh == dh) return src;
+        if (cols == 1 && sw == dw && sh == dh) return src;
 
         final boolean alpha = src.getColorModel().hasAlpha();
 
@@ -84,7 +89,7 @@ public final class IroResize {
         final var ret = new BufferedImage(dw, dh, alpha ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
         final var out = ((DataBufferInt) ret.getRaster().getDataBuffer()).getData();
 
-        final var rows = rows(src);
+        final var rows = rows(src, cols);
         final long pixels = Math.max((long) sw * sh, (long) dw * dh);
         IroMisc.scan(parallel, dh, pixels, scanlines(rows, sw, sh, dw, mw, fx, fy, alpha, wx, wy, out));
 
@@ -315,9 +320,9 @@ public final class IroResize {
      * for the types ImageIO and Java2D actually produce and falling back to {@code getRGB}, which
      * runs a ColorModel conversion per pixel, only for the rest.
      */
-    private static Rows rows(final BufferedImage img) {
+    private static Rows rows(final BufferedImage img, final int cols) {
 
-        final int w = img.getWidth();
+        final int w = (img.getWidth() + cols - 1) / cols;
         final var sm = img.getSampleModel();
         final var db = img.getRaster().getDataBuffer();
 
@@ -354,7 +359,7 @@ public final class IroResize {
                 final int oa = (3 < off.length) ? off[3] : -1;
 
                 return (y, dst) -> {
-                    for (int x = 0, j = y * stride; x < w; x++, j += ps)
+                    for (int x = 0, j = y * stride; x < w; x++, j += ps * cols)
                         dst[x] = ((oa < 0) ? 0xFF : src[j + oa] & 0xFF) << 24 //
                                  | (src[j + or] & 0xFF) << 16 //
                                  | (src[j + og] & 0xFF) << 8 //
@@ -368,6 +373,7 @@ public final class IroResize {
         // read half-set scaling. The rows are read in parallel, so settle that here, on this thread
         img.getRGB(0, 0);
 
+        if (1 < cols) return (y, dst) -> { for (int x = 0; x < w; x++) dst[x] = img.getRGB(x * cols, y); };
         return (y, dst) -> img.getRGB(0, y, w, 1, dst, 0, w);
     }
 
@@ -423,10 +429,17 @@ public final class IroResize {
 
                 final int step = subsampling(sw, dw, sh, dh);
 
-                final var param = reader.getDefaultReadParam();
-                if (1 < step) param.setSourceSubsampling(step, step, 0, 0);
+                // ImageIO's PNG reader copies a row whole only when it skips none of its columns, and
+                // otherwise goes a call per pixel: at a step of 2 on a 13000x9000 RGBA that is 710ms
+                // against 440ms. So there the reader skips only the rows and the columns are skipped
+                // here, holding the kept rows at full width. Past 2 it no longer pays: 4 gains 12%
+                // for four times the raster
+                final int cols = (step == 2 && IroPNG.wholeRows(encoded)) ? step : 1;
 
-                return resize(reader.read(0, param), dw, dh, parallel);
+                final var param = reader.getDefaultReadParam();
+                if (1 < step) param.setSourceSubsampling(step / cols, step, 0, 0);
+
+                return resize(reader.read(0, param), cols, dw, dh, parallel);
             } finally { reader.dispose(); }
         }
     }
