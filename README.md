@@ -17,6 +17,7 @@ tools whose centerpiece is color reduction.
 | `IroGray`     | Gray levels: Rec. 709 weights over the sRGB values, transparency flattened onto white; as `TYPE_BYTE_GRAY` to write as is, or as RGB that `getRGB` reads back unchanged.      |
 | `IroHalftone` | Down to one bit per pixel: threshold, ordered dithering (Bayer, clustered dot), Floyd-Steinberg.                                                                              |
 | `IroMeasure`  | How far one image is from another: similarity, max/mean error, SSIM, Oklab color error.                                                                                       |
+| `IroCompare`  | Where one image differs from another: ink one has and the other lacks, ignoring ink moved by a pixel or two.                                                                  |
 | `IroMisc`     | What the rest stands on: the single bounded worker pool, pixel access, drawing that waits for the image, sharpening.                                                          |
 
 ## Requirements

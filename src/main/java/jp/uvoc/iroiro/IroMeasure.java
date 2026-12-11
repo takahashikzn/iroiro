@@ -240,7 +240,7 @@ public final class IroMeasure {
         return values;
     }
 
-    private static int[] gray(final BufferedImage image) {
+    static int[] gray(final BufferedImage image) {
         final var ret = pixels(image);
         for (int i = 0; i < ret.length; i++)
             ret[i] = gray(ret[i]);
@@ -249,7 +249,7 @@ public final class IroMeasure {
 
     private static int gray(final int c) { return (299 * (c >>> 16 & 255) + 587 * (c >>> 8 & 255) + 114 * (c & 255)) / 1000; }
 
-    private static void sameSize(final BufferedImage a, final BufferedImage b) {
+    static void sameSize(final BufferedImage a, final BufferedImage b) {
         if (a.getWidth() != b.getWidth() || a.getHeight() != b.getHeight()) throw new IllegalArgumentException("image dimensions must match");
     }
 }
